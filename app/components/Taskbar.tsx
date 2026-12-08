@@ -2,7 +2,7 @@
 
 import React, { useCallback, useMemo } from 'react';
 import { Grid, Clock } from 'lucide-react';
-import { App, Window, Settings } from '../types';
+import { App, Window, Settings, WindowData } from '../types';
 import { TaskbarItem } from './TaskbarItem';
 import { formatDate } from '../utils';
 
@@ -12,7 +12,7 @@ interface TaskbarProps {
   apps: App[];
   windows: Window[];
   activeWindowId: string | null;
-  onAppClick: (appId: string, data?: any) => void;
+  onAppClick: (appId: string, data?: WindowData) => void;
   onWindowFocus: (id: string) => void;
   onWindowMinimize: (id: string) => void;
   time: Date;

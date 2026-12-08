@@ -41,17 +41,21 @@ const NotificationItem = ({ notification, onRemove }: NotificationItemProps) => 
   const [isVisible, setIsVisible] = useState(false);
 
   useEffect(() => {
-    setIsVisible(true);
+    const frame = requestAnimationFrame(() => setIsVisible(true));
     const duration = notification.duration || 5000;
-    
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
     if (duration > 0) {
-      const timer = setTimeout(() => {
+      timer = setTimeout(() => {
         setIsVisible(false);
         setTimeout(() => onRemove(notification.id), 300);
       }, duration);
-      
-      return () => clearTimeout(timer);
     }
+
+    return () => {
+      cancelAnimationFrame(frame);
+      if (timer) clearTimeout(timer);
+    };
   }, [notification.id, notification.duration, onRemove]);
 
   const icons = {
