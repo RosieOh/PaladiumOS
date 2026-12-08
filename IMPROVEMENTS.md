@@ -1,212 +1,43 @@
-# 프로젝트 개선 분석 리포트
+# 프로젝트 개선 현황 리포트
 
-## 🔴 긴급 개선 사항 (Critical)
+초기 분석에서 제기된 항목을 현재 코드 기준으로 다시 점검한 결과입니다. (`npm run lint`: 에러 0, 경고 5 / `npm run build` 통과)
 
-### 1. 중복 파일 제거
-- **문제**: `app/constants.ts`와 `app/constants.tsx`가 동시에 존재
-- **영향**: 혼란 및 빌드 오류 가능성
-- **해결**: `constants.ts` 삭제 (`.tsx`만 사용)
+## ✅ 완료된 항목
 
-### 2. 에러 처리 부재
-- **문제**: localStorage 접근 및 JSON 파싱 시 try-catch 없음
-- **위치**: `app/page.tsx` (31-45줄)
-- **영향**: localStorage 비활성화 시 앱 크래시
-- **해결**: try-catch 블록 추가
+| 항목 | 해결 내용 |
+|------|-----------|
+| 중복 `constants.ts` | 삭제, `constants.tsx`만 사용 |
+| localStorage 에러 처리 | `utils.ts`의 `getLocalStorage`/`setLocalStorage`가 try/catch로 감싸 기본값으로 폴백 |
+| `Window.data`의 `any` | `WindowData` 인터페이스로 타입 지정 (`Taskbar`의 `onAppClick`도 `WindowData`로 정리) |
+| `page.tsx` 비대화 | 444줄 → 약 290줄. `useSettings`, `useClock`, `useNotifications`, `useSelectionBox`, `useGlobalShortcuts`, `useDesktopContextMenu` 훅과 `WindowContent`, `AltTabSwitcher` 컴포넌트로 분리 |
+| `Explorer.tsx` 비대화 | 554줄 → 약 290줄. `components/explorer/`(Sidebar, Toolbar, SelectionBar, FileItem, FileTable, FileIcon)와 `useSortedFiles` 훅으로 분리 |
+| WindowFrame 위치 동기화 | 내부 position/size 상태를 제거하고 `window` prop(window manager 상태)을 단일 소스로 사용 |
+| 커스텀 훅 분리 | `useWindowManager`, `useFileSystem`, `useClipboard` 외 위 훅들 |
+| 성능 | `useCallback`/`useMemo`/`React.memo` 적용 |
+| `substr` 사용 | `generateId`에서 `slice`로 교체 |
+| `createNewFile` 타입 | `'folder' \| 'file'` 리터럴 타입 |
+| 기능 완성도 | F2 이름 변경(초기값 포함), Explorer 삭제(`Delete`, 휴지통), 윈도우 리사이즈, Properties 모달(`FileProperties`), Browser 뒤로/앞으로, 로딩 스피너 |
+| Notepad `initialContent` 반영 | 변경 시(편집 중이 아니면) content 갱신 |
+| 렌더 중 부수효과 | `useFileSystem`의 localStorage 저장을 상태 업데이터 밖 `useEffect`로 이동, `useWindowManager`의 z-index 카운터를 `useRef`로 변경 |
+| React 19 린트 에러 | Calculator(선언 전 사용), Notepad/Notification(effect 내 setState), `useWindowManager`(선언 전 사용) 수정 |
+| Browser 보안 | iframe `sandbox`에서 `allow-same-origin` 제거 (`allow-scripts`와 동시 사용 시 샌드박스 무력화), 임베딩 불가 안내 및 "새 탭에서 열기" 링크 추가 |
+| CI | GitHub Actions에서 `npm ci` / `lint` / `build` 실행 |
 
-### 3. 타입 안정성 문제
-- **문제**: `Window.data`가 `any` 타입
-- **위치**: `app/types.ts` (40줄)
-- **영향**: 타입 안정성 저하, 런타임 오류 가능성
-- **해결**: 제네릭 타입 또는 유니온 타입으로 개선
+## 🔲 남은 개선 사항
 
-## 🟡 중요 개선 사항 (High Priority)
+1. **테마 미적용**: `settings.theme` 값과 `handleThemeToggle`이 있으나 Settings UI에 연결되지 않았고 스타일에도 반영되지 않음
+2. **정렬 옵션 `date`/`size`**: 파일에 날짜/크기 메타데이터가 없어 이름 정렬로 대체 중
+3. **잘라내기+붙여넣기**: 원본을 이동하지 않고 복사 후 원본을 휴지통으로 보냄 (`page.tsx`의 `handlePaste`)
+4. **Terminal `calc`**: `Function`으로 식을 평가함 → 안전한 파서로 교체 필요 (현재는 사용자 본인 브라우저 내 실행)
+5. **ESLint 경고 5건**: 미사용 변수/props (`Explorer`의 `clipboardFiles`, `SettingsApp`의 `handleThemeToggle`, `StartMenu`의 `apps`, `Taskbar`의 `onSettingsClick`, `Terminal`의 `e`), `PhotoViewer`의 `<img>`
+6. **접근성(A11y)**: 일부 `aria-label`은 있으나 포커스 관리, 키보드 내비게이션, 창 전환 시 포커스 이동은 부족
+7. **하드코딩된 값**: 창 기본 크기, 작업 표시줄 높이(48px), z-index 등 상수화 필요
+8. **테스트 부재**: 단위/통합 테스트 없음
+9. **Notepad 비저장 표시 / 창 위치 저장**: 닫았다 열면 위치 초기화
 
-### 4. 성능 최적화
-- **문제**: 불필요한 리렌더링 발생 가능
-- **세부사항**:
-  - `page.tsx`의 함수들이 매 렌더마다 재생성
-  - `WindowFrame`의 position 상태가 window prop과 중복
-  - `Explorer`의 필터링 로직이 매 렌더마다 실행
-- **해결**:
-  - `useCallback`으로 함수 메모이제이션
-  - `useMemo`로 계산된 값 메모이제이션
-  - `React.memo`로 컴포넌트 최적화
+## 다음 단계 제안
 
-### 5. 코드 구조 개선
-- **문제**: `page.tsx`가 307줄로 과도하게 큼
-- **해결**:
-  - 커스텀 훅으로 상태 관리 로직 분리 (`useWindowManager`, `useFileSystem`)
-  - 컨텍스트 API로 전역 상태 관리 고려
-  - 비즈니스 로직을 별도 파일로 분리
-
-### 6. WindowFrame 위치 동기화 문제
-- **문제**: 내부 position 상태와 window prop이 불일치
-- **위치**: `app/components/WindowFrame.tsx` (26-37줄)
-- **영향**: 드래그 후 위치가 원래대로 돌아갈 수 있음
-- **해결**: 단일 소스로 통일하거나 명확한 동기화 로직
-
-## 🟢 개선 권장 사항 (Medium Priority)
-
-### 7. 기능 완성도
-- **문제**: 일부 기능이 미완성
-- **세부사항**:
-  - 파일 이름 변경: F2 키 지원 없음
-  - 선택 박스: 선택한 파일에 대한 액션 없음
-  - 윈도우 리사이즈 기능 없음
-  - Explorer에서 파일 삭제 기능 없음
-  - 컨텍스트 메뉴의 Properties가 alert만 표시
-
-### 8. 접근성 (A11y)
-- **문제**: 키보드 네비게이션 및 스크린 리더 지원 부족
-- **해결**:
-  - ARIA 속성 추가
-  - 키보드 단축키 문서화
-  - 포커스 관리 개선
-
-### 9. 사용자 경험
-- **문제**: 일부 UX 개선 여지
-- **세부사항**:
-  - Notepad: initialContent 변경 시 content 업데이트 안됨
-  - Browser: 뒤로가기 버튼 기능 없음
-  - Explorer: 파일 이름 변경 시 초기값 설정 안됨
-  - 로딩 상태 피드백 부족
-
-### 10. 코드 품질
-- **문제**: 일부 deprecated API 사용
-- **세부사항**:
-  - `generateId`에서 `substr` 사용 (deprecated) → `substring` 또는 `slice` 사용
-  - 하드코딩된 값들 (윈도우 크기, z-index 등)
-
-### 11. 타입 정의 개선
-- **문제**: 일부 타입이 느슨함
-- **세부사항**:
-  - `createNewFile`의 type 파라미터가 string → 리터럴 타입으로 제한
-  - 파일 타입 확장 시 타입 안정성 보장 필요
-
-## 📋 상세 개선 계획
-
-### Phase 1: 긴급 수정 (즉시)
-1. ✅ `constants.ts` 삭제
-2. ✅ localStorage 에러 처리 추가
-3. ✅ Window.data 타입 개선
-
-### Phase 2: 성능 최적화 (1주)
-1. useCallback/useMemo 적용
-2. React.memo로 컴포넌트 최적화
-3. 불필요한 리렌더링 제거
-
-### Phase 3: 코드 리팩토링 (2주)
-1. 커스텀 훅 분리
-2. 비즈니스 로직 분리
-3. 컴포넌트 구조 개선
-
-### Phase 4: 기능 완성 (2주)
-1. 파일 이름 변경 (F2 키)
-2. 선택 박스 기능 완성
-3. 윈도우 리사이즈
-4. Explorer 컨텍스트 메뉴 개선
-
-### Phase 5: UX/접근성 개선 (1주)
-1. 키보드 단축키 추가
-2. ARIA 속성 추가
-3. 로딩 상태 개선
-4. 에러 메시지 개선
-
-## 🔧 구체적인 코드 개선 예시
-
-### 1. 에러 처리 개선
-```typescript
-// Before
-const [files, setFiles] = useState<File[]>(() => {
-  if (typeof window !== 'undefined') {
-    const saved = localStorage.getItem('os_files_v2');
-    return saved ? JSON.parse(saved) : INITIAL_FILES;
-  }
-  return INITIAL_FILES;
-});
-
-// After
-const [files, setFiles] = useState<File[]>(() => {
-  if (typeof window !== 'undefined') {
-    try {
-      const saved = localStorage.getItem('os_files_v2');
-      if (saved) {
-        return JSON.parse(saved);
-      }
-    } catch (error) {
-      console.error('Failed to load files from localStorage:', error);
-    }
-  }
-  return INITIAL_FILES;
-});
-```
-
-### 2. 타입 안정성 개선
-```typescript
-// Before
-data?: any;
-
-// After
-data?: {
-  id?: string;
-  name?: string;
-  content?: string;
-  src?: string;
-  url?: string;
-  initialPath?: string;
-  initialUrl?: string;
-};
-```
-
-### 3. 성능 최적화
-```typescript
-// Before
-const openFile = (file: File) => { ... };
-
-// After
-const openFile = useCallback((file: File) => {
-  if (file.type === 'folder') {
-    openApp('explorer', { initialPath: file.id, name: file.name });
-  } else if (file.type === 'image') {
-    openApp('photos', file);
-  } else if (file.type === 'web') {
-    openApp('edge', { initialUrl: file.url, name: 'Edge' });
-  } else {
-    openApp('notepad', file);
-  }
-}, [openApp]);
-```
-
-### 4. 커스텀 훅 분리
-```typescript
-// hooks/useWindowManager.ts
-export const useWindowManager = () => {
-  const [windows, setWindows] = useState<Window[]>([]);
-  const [activeWindowId, setActiveWindowId] = useState<string | null>(null);
-  // ... window management logic
-  return { windows, activeWindowId, openApp, closeWindow, ... };
-};
-```
-
-## 📊 우선순위 매트릭스
-
-| 우선순위 | 개선 항목 | 예상 시간 | 영향도 |
-|---------|----------|----------|--------|
-| 🔴 Critical | 중복 파일 제거 | 5분 | 높음 |
-| 🔴 Critical | 에러 처리 | 30분 | 높음 |
-| 🔴 Critical | 타입 안정성 | 1시간 | 높음 |
-| 🟡 High | 성능 최적화 | 4시간 | 중간 |
-| 🟡 High | 코드 구조 | 8시간 | 중간 |
-| 🟢 Medium | 기능 완성 | 16시간 | 중간 |
-| 🟢 Medium | 접근성 | 8시간 | 낮음 |
-
-## 🎯 결론
-
-전반적으로 잘 구조화된 프로젝트이지만, 다음 영역에서 개선이 필요합니다:
-1. **안정성**: 에러 처리 및 타입 안정성 강화
-2. **성능**: 불필요한 리렌더링 최소화
-3. **유지보수성**: 코드 구조 개선 및 분리
-4. **완성도**: 미완성 기능 완료
-
-긴급 사항부터 순차적으로 개선하면 프로덕션 준비가 가능한 수준의 코드가 될 것입니다.
-
+1. 테마 적용 및 Settings 연결 (1~2시간)
+2. 파일 메타데이터(생성/수정일, 크기) 추가 후 정렬 구현
+3. 이동(cut) 의미 수정 및 단위 테스트 도입
+4. ESLint 경고 정리
