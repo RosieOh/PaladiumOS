@@ -27,34 +27,23 @@ export const WindowFrame = React.memo(({
   onSizeUpdate,
   children 
 }: WindowFrameProps) => {
-  const [position, setPosition] = useState({ x: window.x, y: window.y });
   const [isDragging, setIsDragging] = useState(false);
   const [isResizing, setIsResizing] = useState(false);
-  const [size, setSize] = useState({ w: window.w, h: window.h });
   const dragOffset = useRef({ x: 0, y: 0 });
   const resizeStart = useRef({ x: 0, y: 0, w: 0, h: 0 });
   const frameRef = useRef<HTMLDivElement>(null);
 
-  // Sync position and size from props
-  useEffect(() => {
-    if (!isDragging && !window.isMaximized) {
-      setPosition({ x: window.x, y: window.y });
-    }
-    if (window.isMaximized) {
-      setPosition({ x: 0, y: 0 });
-    }
-    setSize({ w: window.w, h: window.h });
-  }, [window.isMaximized, window.x, window.y, window.w, window.h, isDragging]);
+  // Position and size live in the window manager state (single source of truth)
 
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
     if (window.isMaximized) return;
     onFocus();
     setIsDragging(true);
     dragOffset.current = {
-      x: e.clientX - position.x,
-      y: e.clientY - position.y
+      x: e.clientX - window.x,
+      y: e.clientY - window.y
     };
-  }, [window.isMaximized, position, onFocus]);
+  }, [window.isMaximized, window.x, window.y, onFocus]);
 
   const handleResizeStart = useCallback((e: React.MouseEvent) => {
     e.stopPropagation();
@@ -64,10 +53,10 @@ export const WindowFrame = React.memo(({
     resizeStart.current = {
       x: e.clientX,
       y: e.clientY,
-      w: size.w,
-      h: size.h
+      w: window.w,
+      h: window.h
     };
-  }, [window.isMaximized, size, onFocus]);
+  }, [window.isMaximized, window.w, window.h, onFocus]);
 
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
@@ -85,26 +74,24 @@ export const WindowFrame = React.memo(({
           newX = 0;
         }
         // Snap to right edge
-        else if (Math.abs(newX + size.w - screenWidth) < snapThreshold) {
-          newX = screenWidth - size.w;
+        else if (Math.abs(newX + window.w - screenWidth) < snapThreshold) {
+          newX = screenWidth - window.w;
         }
         // Snap to top edge
         if (Math.abs(newY) < snapThreshold) {
           newY = 0;
         }
         // Snap to bottom edge
-        else if (Math.abs(newY + size.h - screenHeight) < snapThreshold) {
-          newY = screenHeight - size.h;
+        else if (Math.abs(newY + window.h - screenHeight) < snapThreshold) {
+          newY = screenHeight - window.h;
         }
         
-        setPosition({ x: newX, y: newY });
         if (onPositionUpdate) {
           onPositionUpdate(newX, newY);
         }
       } else if (isResizing && !window.isMaximized) {
         const newW = Math.max(300, resizeStart.current.w + (e.clientX - resizeStart.current.x));
         const newH = Math.max(200, resizeStart.current.h + (e.clientY - resizeStart.current.y));
-        setSize({ w: newW, h: newH });
         if (onSizeUpdate) {
           onSizeUpdate(newW, newH);
         }
@@ -125,12 +112,12 @@ export const WindowFrame = React.memo(({
       document.removeEventListener('mousemove', handleMouseMove);
       document.removeEventListener('mouseup', handleMouseUp);
     };
-  }, [isDragging, isResizing, window.isMaximized, onPositionUpdate, onSizeUpdate]);
+  }, [isDragging, isResizing, window.isMaximized, window.w, window.h, onPositionUpdate, onSizeUpdate]);
 
   if (window.isMinimized) return null;
 
-  const currentWidth = window.isMaximized ? '100%' : size.w;
-  const currentHeight = window.isMaximized ? '100%' : size.h;
+  const currentWidth = window.isMaximized ? '100%' : window.w;
+  const currentHeight = window.isMaximized ? '100%' : window.h;
 
   return (
     <div
@@ -142,7 +129,7 @@ export const WindowFrame = React.memo(({
       style={{
         width: currentWidth,
         height: currentHeight,
-        transform: window.isMaximized ? 'none' : `translate(${position.x}px, ${position.y}px)`,
+        transform: window.isMaximized ? 'none' : `translate(${window.x}px, ${window.y}px)`,
         zIndex: window.zIndex
       }}
       onMouseDown={onFocus}
