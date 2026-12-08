@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 
 interface NotepadProps {
   fileId?: string;
@@ -12,12 +12,14 @@ export const Notepad = React.memo(({ fileId, initialContent = '', onSave }: Note
   const [content, setContent] = useState(initialContent);
   const [isDirty, setIsDirty] = useState(false);
 
-  // Update content when initialContent changes
-  useEffect(() => {
-    if (initialContent !== content && !isDirty) {
+  // Update content when initialContent changes (adjust state during render)
+  const [prevInitialContent, setPrevInitialContent] = useState(initialContent);
+  if (prevInitialContent !== initialContent) {
+    setPrevInitialContent(initialContent);
+    if (!isDirty) {
       setContent(initialContent);
     }
-  }, [initialContent, isDirty]);
+  }
 
   const handleSave = () => {
     if (fileId && onSave) {

@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { Window, WindowData } from '../types';
 import { APPS } from '../constants';
 import { generateId } from '../utils';
@@ -6,7 +6,13 @@ import { generateId } from '../utils';
 export const useWindowManager = () => {
   const [windows, setWindows] = useState<Window[]>([]);
   const [activeWindowId, setActiveWindowId] = useState<string | null>(null);
-  const [zIndexCounter, setZIndexCounter] = useState(100);
+  const zIndexCounter = useRef(100);
+
+  const focusWindow = useCallback((id: string) => {
+    setActiveWindowId(id);
+    const newZIndex = ++zIndexCounter.current;
+    setWindows(prev => prev.map(w => w.id === id ? { ...w, zIndex: newZIndex } : w));
+  }, []);
 
   const openApp = useCallback((appId: string, data: WindowData | null = null) => {
     const appInfo = APPS.find(a => a.id === appId);
@@ -28,33 +34,21 @@ export const useWindowManager = () => {
       y: 80 + (windows.length * 30),
       w: appId === 'notepad' ? 600 : appId === 'photos' ? 700 : 800,
       h: 500,
-      zIndex: zIndexCounter + 1,
+      zIndex: ++zIndexCounter.current,
       isMinimized: false,
       isMaximized: false,
       data: data || undefined
     };
 
-    setZIndexCounter(prev => prev + 1);
     setWindows(prev => [...prev, newWindow]);
     setActiveWindowId(newWindow.id);
     
     return newWindow.id;
-  }, [windows, zIndexCounter]);
+  }, [windows, focusWindow]);
 
   const closeWindow = useCallback((id: string) => {
     setWindows(prev => prev.filter(w => w.id !== id));
     setActiveWindowId(prev => prev === id ? null : prev);
-  }, []);
-
-  const focusWindow = useCallback((id: string) => {
-    setActiveWindowId(id);
-    setZIndexCounter(prev => {
-      const newZIndex = prev + 1;
-      setWindows(prevWindows => 
-        prevWindows.map(w => w.id === id ? { ...w, zIndex: newZIndex } : w)
-      );
-      return newZIndex;
-    });
   }, []);
 
   const toggleMinimize = useCallback((id: string) => {

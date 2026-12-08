@@ -119,9 +119,20 @@ export const Browser = React.memo(({ initialUrl }: BrowserProps) => {
           title="Browser" 
           className="w-full h-full border-none"
           onLoad={() => setLoading(false)}
-          sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+          sandbox="allow-scripts allow-forms allow-popups"
           aria-label={`Browser content: ${url}`}
         />
+      </div>
+      <div className="flex items-center justify-between gap-2 px-3 py-1 border-t bg-gray-50 text-[11px] text-gray-500">
+        <span>페이지가 비어 있다면 해당 사이트가 임베딩을 허용하지 않는 것일 수 있습니다.</span>
+        <a
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="shrink-0 text-blue-600 hover:underline"
+        >
+          새 탭에서 열기
+        </a>
       </div>
     </div>
   );

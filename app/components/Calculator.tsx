@@ -1,6 +1,21 @@
 'use client';
 
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback } from 'react';
+
+const calculate = (firstValue: number, secondValue: number, operation: string): number => {
+  switch (operation) {
+    case '+':
+      return firstValue + secondValue;
+    case '-':
+      return firstValue - secondValue;
+    case '×':
+      return firstValue * secondValue;
+    case '÷':
+      return firstValue / secondValue;
+    default:
+      return secondValue;
+  }
+};
 
 export const Calculator = React.memo(() => {
   const [display, setDisplay] = useState('0');
@@ -33,21 +48,6 @@ export const Calculator = React.memo(() => {
     setWaitingForNewValue(true);
     setOperation(nextOperation);
   }, [display, previousValue, operation]);
-
-  const calculate = (firstValue: number, secondValue: number, operation: string): number => {
-    switch (operation) {
-      case '+':
-        return firstValue + secondValue;
-      case '-':
-        return firstValue - secondValue;
-      case '×':
-        return firstValue * secondValue;
-      case '÷':
-        return firstValue / secondValue;
-      default:
-        return secondValue;
-    }
-  };
 
   const performCalculation = useCallback(() => {
     if (previousValue !== null && operation) {

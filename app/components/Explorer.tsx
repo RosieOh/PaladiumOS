@@ -1,11 +1,16 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { Monitor, FileText, Folder, ArrowLeft, ChevronRight, Trash2, Image as ImageIcon, Globe, Search, List, Grid, Copy, Scissors, ArrowRight } from 'lucide-react';
 import { File } from '../types';
+import { useSortedFiles } from '../hooks/useSortedFiles';
+import { ViewMode, SortOption } from './explorer/types';
+import { ExplorerSidebar } from './explorer/ExplorerSidebar';
+import { ExplorerToolbar } from './explorer/ExplorerToolbar';
+import { SelectionBar } from './explorer/SelectionBar';
+import { FileItem } from './explorer/FileItem';
+import { FileTable } from './explorer/FileTable';
 
-export type ViewMode = 'grid' | 'list' | 'details';
-export type SortOption = 'name' | 'type' | 'date' | 'size';
+export type { ViewMode, SortOption };
 
 interface ExplorerProps {
   fs: File[];
@@ -31,7 +36,6 @@ export const Explorer = React.memo(({
   onCopy,
   onCut,
   onPaste,
-  clipboardFiles = [],
   hasClipboard = false
 }: ExplorerProps) => {
   const [currentPathId, setCurrentPathId] = useState(initialPath === 'root' ? 'desktop' : (initialPath || 'desktop'));
@@ -52,47 +56,7 @@ export const Explorer = React.memo(({
   
   const allFilesInFolder = useMemo(() => fs.filter(f => f.parentId === currentPathId), [fs, currentPathId]);
   
-  // Filter files based on search
-  const filteredFiles = useMemo(() => {
-    if (!searchQuery.trim()) return allFilesInFolder;
-    const query = searchQuery.toLowerCase();
-    return allFilesInFolder.filter(file => 
-      file.name.toLowerCase().includes(query)
-    );
-  }, [allFilesInFolder, searchQuery]);
-
-  // Sort files
-  const sortedFiles = useMemo(() => {
-    const sorted = [...filteredFiles].sort((a, b) => {
-      let comparison = 0;
-      
-      switch (sortOption) {
-        case 'name':
-          comparison = a.name.localeCompare(b.name);
-          break;
-        case 'type':
-          comparison = a.type.localeCompare(b.type);
-          break;
-        case 'date':
-          // For now, use name as date proxy
-          comparison = a.name.localeCompare(b.name);
-          break;
-        case 'size':
-          // For now, use name as size proxy
-          comparison = a.name.localeCompare(b.name);
-          break;
-      }
-      
-      return sortAscending ? comparison : -comparison;
-    });
-    
-    // Folders first
-    return sorted.sort((a, b) => {
-      if (a.type === 'folder' && b.type !== 'folder') return -1;
-      if (a.type !== 'folder' && b.type === 'folder') return 1;
-      return 0;
-    });
-  }, [filteredFiles, sortOption, sortAscending]);
+  const sortedFiles = useSortedFiles(allFilesInFolder, searchQuery, sortOption, sortAscending);
 
   const navigateTo = useCallback((id: string) => {
     if (id === currentPathId) return;
@@ -237,133 +201,46 @@ export const Explorer = React.memo(({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [selection, renamingId, fs, sortedFiles, startRename, handleDelete, handleCopy, handleCut, handlePaste, hasClipboard]);
 
-  const selectedFiles = useMemo(() => 
-    sortedFiles.filter(f => selection.has(f.id)),
-    [sortedFiles, selection]
-  );
+  const openFile = useCallback((file: File) => {
+    if (file.type === 'folder') {
+      navigateTo(file.id);
+    } else if (onOpen) {
+      onOpen(file);
+    }
+  }, [navigateTo, onOpen]);
+
+  const cancelRename = useCallback(() => setRenamingId(null), []);
 
   return (
     <div className="flex h-full text-sm select-none" tabIndex={0} ref={containerRef}>
-      <div className="w-48 bg-gray-50/80 backdrop-blur-sm border-r border-gray-200 p-2 flex flex-col gap-1">
-        <div className="font-semibold px-2 py-2 text-gray-500 text-[10px] uppercase tracking-wider">Quick Access</div>
-        {sideBarItems.map(item => (
-          <button 
-            key={item.id}
-            onClick={() => navigateTo(item.id)}
-            className={`flex items-center gap-2 px-2 py-1.5 rounded text-left text-xs font-medium transition-colors ${currentPathId === item.id ? 'bg-blue-100/80 text-blue-700' : 'hover:bg-gray-200/80 text-gray-700'}`}
-            aria-label={`Navigate to ${item.name}`}
-          >
-            {item.id === 'desktop' ? <Monitor size={15} /> : 
-             item.id === 'documents' ? <FileText size={15} /> : 
-             item.id === 'downloads' ? <ArrowLeft size={15} className="rotate-[-90deg]" /> :
-             <Trash2 size={15} />}
-            {item.name}
-          </button>
-        ))}
-      </div>
+      <ExplorerSidebar items={sideBarItems} currentPathId={currentPathId} onNavigate={navigateTo} />
       <div className="flex-1 flex flex-col bg-white">
-        {/* Toolbar */}
-        <div className="h-10 border-b border-gray-200 flex items-center px-2 gap-2 bg-white/50">
-          <button 
-            onClick={goBack} 
-            disabled={history.length <= 1} 
-            className="p-1.5 hover:bg-gray-200 rounded disabled:opacity-30 transition-colors"
-            aria-label="Go back"
-          >
-            <ArrowLeft size={16} />
-          </button>
-          <div className="flex-1 border border-gray-200 bg-gray-50 rounded-md px-3 py-1 text-gray-600 flex items-center gap-2 text-xs shadow-sm">
-             <Monitor size={12} />
-             <ChevronRight size={12} className="text-gray-400" />
-             <span>{currentFolder.name}</span>
-          </div>
-          <div className="flex items-center gap-1">
-            <div className="relative">
-              <Search className="absolute left-2 top-1.5 text-gray-400" size={14} />
-              <input
-                type="text"
-                placeholder="Search..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-7 pr-2 py-1 text-xs border border-gray-200 rounded bg-white focus:outline-none focus:ring-1 focus:ring-blue-400 w-32"
-                aria-label="Search files"
-              />
-            </div>
-            <select
-              value={sortOption}
-              onChange={(e) => setSortOption(e.target.value as SortOption)}
-              className="text-xs border border-gray-200 rounded px-2 py-1 bg-white focus:outline-none"
-              aria-label="Sort by"
-            >
-              <option value="name">Name</option>
-              <option value="type">Type</option>
-              <option value="date">Date</option>
-              <option value="size">Size</option>
-            </select>
-            <button
-              onClick={() => setSortAscending(!sortAscending)}
-              className="p-1 hover:bg-gray-200 rounded"
-              aria-label={sortAscending ? "Sort ascending" : "Sort descending"}
-            >
-              {sortAscending ? '↑' : '↓'}
-            </button>
-            <div className="flex border border-gray-200 rounded overflow-hidden">
-              <button
-                onClick={() => setViewMode('grid')}
-                className={`p-1 ${viewMode === 'grid' ? 'bg-blue-100' : 'hover:bg-gray-100'}`}
-                aria-label="Grid view"
-              >
-                <Grid size={14} />
-              </button>
-              <button
-                onClick={() => setViewMode('list')}
-                className={`p-1 ${viewMode === 'list' ? 'bg-blue-100' : 'hover:bg-gray-100'}`}
-                aria-label="List view"
-              >
-                <List size={14} />
-              </button>
-            </div>
-          </div>
-        </div>
+        <ExplorerToolbar
+          canGoBack={history.length > 1}
+          onGoBack={goBack}
+          folderName={currentFolder.name}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          sortOption={sortOption}
+          onSortOptionChange={setSortOption}
+          sortAscending={sortAscending}
+          onToggleSortDirection={() => setSortAscending(!sortAscending)}
+          viewMode={viewMode}
+          onViewModeChange={setViewMode}
+        />
 
-        {/* Context actions bar */}
         {selection.size > 0 && (
-          <div className="h-8 border-b border-gray-200 bg-blue-50/50 flex items-center gap-2 px-2 text-xs">
-            <span className="text-gray-700">{selection.size} item{selection.size > 1 ? 's' : ''} selected</span>
-            <div className="flex gap-1 ml-auto">
-              {onCopy && (
-                <button
-                  onClick={handleCopy}
-                  className="px-2 py-1 hover:bg-blue-100 rounded flex items-center gap-1"
-                  title="Copy (Ctrl+C)"
-                >
-                  <Copy size={12} /> Copy
-                </button>
-              )}
-              {onCut && (
-                <button
-                  onClick={handleCut}
-                  className="px-2 py-1 hover:bg-blue-100 rounded flex items-center gap-1"
-                  title="Cut (Ctrl+X)"
-                >
-                  <Scissors size={12} /> Cut
-                </button>
-              )}
-              {hasClipboard && onPaste && (
-                <button
-                  onClick={handlePaste}
-                  className="px-2 py-1 hover:bg-blue-100 rounded flex items-center gap-1"
-                  title="Paste (Ctrl+V)"
-                >
-                  <ArrowRight size={12} /> Paste
-                </button>
-              )}
-            </div>
-          </div>
+          <SelectionBar
+            count={selection.size}
+            hasClipboard={hasClipboard}
+            onCopy={onCopy ? handleCopy : undefined}
+            onCut={onCut ? handleCut : undefined}
+            onPaste={onPaste ? handlePaste : undefined}
+          />
         )}
 
         {/* File list */}
-        <div 
+        <div
           className="flex-1 overflow-auto"
           onClick={() => { setSelection(new Set()); setRenamingId(null); }}
         >
@@ -378,89 +255,31 @@ export const Explorer = React.memo(({
                 <FileItem
                   key={file.id}
                   file={file}
-                  index={index}
                   isSelected={selection.has(file.id)}
                   isRenaming={renamingId === file.id}
                   renameName={renameName}
                   onRenameNameChange={setRenameName}
                   onRename={handleRename}
-                  onCancelRename={() => setRenamingId(null)}
+                  onCancelRename={cancelRename}
                   onClick={(e) => handleFileClick(file, index, e)}
-                  onDoubleClick={() => {
-                    if (file.type === 'folder') {
-                      navigateTo(file.id);
-                    } else if (onOpen) {
-                      onOpen(file);
-                    }
-                  }}
+                  onDoubleClick={() => openFile(file)}
                   onStartRename={() => startRename(file)}
-                  viewMode={viewMode}
                 />
               ))}
             </div>
           ) : (
-            <div className="p-2">
-              <table className="w-full text-xs">
-                <thead className="bg-gray-50 sticky top-0">
-                  <tr>
-                    <th className="text-left p-2 font-semibold text-gray-600">Name</th>
-                    <th className="text-left p-2 font-semibold text-gray-600">Type</th>
-                    <th className="text-left p-2 font-semibold text-gray-600">Size</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {sortedFiles.length === 0 && (
-                    <tr>
-                      <td colSpan={3} className="text-center text-gray-400 p-8">
-                        {searchQuery ? 'No files found' : 'Folder is empty'}
-                      </td>
-                    </tr>
-                  )}
-                  {sortedFiles.map((file, index) => (
-                    <tr
-                      key={file.id}
-                      onClick={(e) => handleFileClick(file, index, e)}
-                      onDoubleClick={() => {
-                        if (file.type === 'folder') {
-                          navigateTo(file.id);
-                        } else if (onOpen) {
-                          onOpen(file);
-                        }
-                      }}
-                      className={`cursor-pointer hover:bg-gray-50 ${selection.has(file.id) ? 'bg-blue-50' : ''}`}
-                    >
-                      <td className="p-2 flex items-center gap-2">
-                        {file.type === 'folder' ? <Folder size={16} className="text-yellow-400" /> : 
-                         file.type === 'image' ? <ImageIcon size={16} className="text-purple-400" /> :
-                         file.type === 'web' ? <Globe size={16} className="text-blue-400" /> :
-                         <FileText size={16} className="text-blue-400" />}
-                        {renamingId === file.id ? (
-                          <input
-                            autoFocus
-                            value={renameName}
-                            onChange={e => setRenameName(e.target.value)}
-                            onBlur={() => handleRename(file.id, renameName)}
-                            onKeyDown={e => {
-                              if (e.key === 'Enter') {
-                                handleRename(file.id, renameName);
-                              } else if (e.key === 'Escape') {
-                                setRenamingId(null);
-                              }
-                            }}
-                            onClick={e => e.stopPropagation()}
-                            className="flex-1 border border-blue-400 px-1 rounded"
-                          />
-                        ) : (
-                          <span>{file.name}</span>
-                        )}
-                      </td>
-                      <td className="p-2 text-gray-600">{file.type}</td>
-                      <td className="p-2 text-gray-600">-</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <FileTable
+              files={sortedFiles}
+              selection={selection}
+              renamingId={renamingId}
+              renameName={renameName}
+              searchQuery={searchQuery}
+              onRenameNameChange={setRenameName}
+              onRename={handleRename}
+              onCancelRename={cancelRename}
+              onFileClick={handleFileClick}
+              onFileOpen={openFile}
+            />
           )}
         </div>
       </div>
@@ -469,86 +288,3 @@ export const Explorer = React.memo(({
 });
 
 Explorer.displayName = 'Explorer';
-
-interface FileItemProps {
-  file: File;
-  index: number;
-  isSelected: boolean;
-  isRenaming: boolean;
-  renameName: string;
-  onRenameNameChange: (name: string) => void;
-  onRename: (id: string, name: string) => void;
-  onCancelRename: () => void;
-  onClick: (e: React.MouseEvent) => void;
-  onDoubleClick: () => void;
-  onStartRename: () => void;
-  viewMode: ViewMode;
-}
-
-const FileItem = React.memo(({
-  file,
-  isSelected,
-  isRenaming,
-  renameName,
-  onRenameNameChange,
-  onRename,
-  onCancelRename,
-  onClick,
-  onDoubleClick,
-  onStartRename,
-  viewMode
-}: FileItemProps) => {
-  return (
-    <div
-      onClick={onClick}
-      onDoubleClick={onDoubleClick}
-      onContextMenu={(e) => e.preventDefault()}
-      className={`flex flex-col items-center gap-1 p-2 rounded border transition-all duration-100 group cursor-default relative
-        ${isSelected ? 'bg-blue-50 border-blue-200 shadow-sm' : 'border-transparent hover:bg-gray-50'}`}
-      role="button"
-      aria-label={`${file.type} ${file.name}`}
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') {
-          onDoubleClick();
-        } else if (e.key === 'F2') {
-          e.preventDefault();
-          onStartRename();
-        }
-      }}
-    >
-      <div className="w-10 h-10 flex items-center justify-center text-gray-600 relative">
-        {file.type === 'folder' ? <Folder size={36} className="text-yellow-400 fill-yellow-400" /> : 
-         file.type === 'image' ? <ImageIcon size={36} className="text-purple-400" /> :
-         file.type === 'web' ? <Globe size={36} className="text-blue-400" /> :
-         <FileText size={36} className="text-blue-400" />
-        }
-      </div>
-      
-      {isRenaming ? (
-        <input
-          autoFocus
-          value={renameName}
-          onChange={e => onRenameNameChange(e.target.value)}
-          onBlur={() => onRename(file.id, renameName)}
-          onKeyDown={e => {
-            if (e.key === 'Enter') {
-              onRename(file.id, renameName);
-            } else if (e.key === 'Escape') {
-              onCancelRename();
-            }
-          }}
-          onClick={e => e.stopPropagation()}
-          className="text-xs text-center w-full border border-blue-400 px-1 rounded bg-white z-10 shadow-md"
-          aria-label="Rename file"
-        />
-      ) : (
-        <span className="text-xs text-center break-all line-clamp-2 px-1 w-full text-gray-700 group-hover:text-gray-900">
-          {file.name}
-        </span>
-      )}
-    </div>
-  );
-});
-
-FileItem.displayName = 'FileItem';
