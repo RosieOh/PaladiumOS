@@ -1,21 +1,19 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { File, WindowData } from '../types';
 import { INITIAL_FILES } from '../constants';
 import { generateId, getLocalStorage, setLocalStorage } from '../utils';
 
+const FILES_KEY = 'os_files_v2';
+
 export const useFileSystem = () => {
   const [files, setFiles] = useState<File[]>(() => 
-    getLocalStorage('os_files_v2', INITIAL_FILES)
+    getLocalStorage(FILES_KEY, INITIAL_FILES)
   );
 
-  // Save to localStorage whenever files change
-  const updateFiles = useCallback((newFiles: File[] | ((prev: File[]) => File[])) => {
-    setFiles(prev => {
-      const updated = typeof newFiles === 'function' ? newFiles(prev) : newFiles;
-      setLocalStorage('os_files_v2', updated);
-      return updated;
-    });
-  }, []);
+  // Persist to localStorage whenever files change
+  useEffect(() => {
+    setLocalStorage(FILES_KEY, files);
+  }, [files]);
 
   const createNewFile = useCallback((type: 'folder' | 'file', parentId: string) => {
     const baseName = type === 'folder' ? 'New Folder' : 'New Text Document.txt';
@@ -26,46 +24,26 @@ export const useFileSystem = () => {
       type: type === 'folder' ? 'folder' : 'file',
       content: ''
     };
-    setFiles(prev => {
-      const updated = [...prev, newFile];
-      setLocalStorage('os_files_v2', updated);
-      return updated;
-    });
+    setFiles(prev => [...prev, newFile]);
     return newFile;
   }, []);
 
   const updateFileContent = useCallback((fileId: string, newContent: string) => {
-    setFiles(prev => {
-      const updated = prev.map(f => f.id === fileId ? { ...f, content: newContent } : f);
-      setLocalStorage('os_files_v2', updated);
-      return updated;
-    });
+    setFiles(prev => prev.map(f => f.id === fileId ? { ...f, content: newContent } : f));
   }, []);
 
   const deleteFile = useCallback((id: string) => {
     const file = files.find(f => f.id === id);
     if (file?.parentId === 'recycle') {
-      setFiles(prev => {
-        const updated = prev.filter(f => f.id !== id);
-        setLocalStorage('os_files_v2', updated);
-        return updated;
-      });
+      setFiles(prev => prev.filter(f => f.id !== id));
     } else {
-      setFiles(prev => {
-        const updated = prev.map(f => f.id === id ? { ...f, parentId: 'recycle' } : f);
-        setLocalStorage('os_files_v2', updated);
-        return updated;
-      });
+      setFiles(prev => prev.map(f => f.id === id ? { ...f, parentId: 'recycle' } : f));
     }
   }, [files]);
 
   const renameFile = useCallback((id: string, newName: string) => {
     if (!newName.trim()) return;
-    setFiles(prev => {
-      const updated = prev.map(f => f.id === id ? { ...f, name: newName } : f);
-      setLocalStorage('os_files_v2', updated);
-      return updated;
-    });
+    setFiles(prev => prev.map(f => f.id === id ? { ...f, name: newName } : f));
   }, []);
 
   const openFile = useCallback((file: File): WindowData | null => {
@@ -82,7 +60,7 @@ export const useFileSystem = () => {
 
   return {
     files,
-    setFiles: updateFiles,
+    setFiles,
     createNewFile,
     updateFileContent,
     deleteFile,
